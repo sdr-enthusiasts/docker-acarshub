@@ -103,7 +103,7 @@
             packages = [
               pkgs.rrdtool
               npm-chck.packages.${system}.default
-              pkgs.nodejs
+              pkgs.nodejs_26
               pkgs.just
               pkgs.sqlite
               pkgs.cmake
@@ -133,7 +133,7 @@
             buildInputs =
               enabledPackages
               ++ (with pkgs; [
-                nodejs
+                nodejs_26
                 typescript
               ]);
 
