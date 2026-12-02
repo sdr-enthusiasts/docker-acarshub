@@ -132,6 +132,13 @@ Biome, `just`, `rrdtool`, `sqlite`, `cmake`, `pkg-config`, Docker CLI
 - buildx + compose, QEMU (cross-arch builds), pre-commit hooks (via
   `git-hooks.nix`).
 
+The flake pins Node.js by major (`nodejs_NN`), and that major must match
+the `Dockerfile`, the root `package.json` `engines.node` floor, and every
+`setup-node` `node-version` in `.github/workflows/`. `just node-major`
+(part of `just ci`) enforces this. Renovate bumps everything except
+the flake attribute, so a Node major PR stays red until `flake.nix` is
+bumped too.
+
 Playwright is **not** flake-managed -- it's an npm dep in
 `acarshub-react/package.json`, run from `Dockerfile.e2e`. Python and
 PDM are no longer in the flake (the Python backend was retired).
