@@ -66,6 +66,24 @@
       "automerge": true
     },
     {
+      "description": "engines are major-level floors; scripts/check-node-major.sh enforces the node major, so patch-level engine bumps are churn",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["engines"],
+      "enabled": false
+    },
+    {
+      "description": "One PR per Node.js update across the Dockerfile and setup-node. Majors never automerge: flake.nix nodejs_NN must be bumped by hand once nixpkgs ships it (scripts/check-node-major.sh fails until then)",
+      "matchPackageNames": ["node"],
+      "matchDatasources": ["docker", "node-version"],
+      "groupName": "node.js"
+    },
+    {
+      "matchPackageNames": ["node"],
+      "matchDatasources": ["docker", "node-version"],
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    },
+    {
       "matchPackageNames": ["@airframes/acars-decoder"],
       "schedule": ["at any time"],
       "minimumReleaseAge": "0 days",
