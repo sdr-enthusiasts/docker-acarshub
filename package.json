@@ -32,7 +32,7 @@
   "license": "GPL-3.0-or-later",
   "engines": {
     "node": ">=22.0.0",
-    "npm": ">=10.0.0"
+    "npm": ">=10.9.11"
   },
   "devDependencies": {
     "madge": "8.0.0"
