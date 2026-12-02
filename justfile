@@ -103,8 +103,17 @@ madge:
     @echo "Checking for circular dependencies (frontend)..."
     npx madge --circular --extensions ts,tsx --ts-config acarshub-react/tsconfig.json acarshub-react/src
 
+# Verify the Node.js major agrees across Dockerfile, flake.nix, engines and
+# workflows. Renovate does not bump `nodejs_NN` in flake.nix, so this is what
+# stops a new Node major from merging with the dev shell left behind.
+node-major:
+    ./scripts/check-node-major.test.sh
+    ./scripts/check-node-major.sh
+
 # Full CI-like check (unit/integration tests + linting + formatting)
 ci:
+    @echo "Checking Node.js major version alignment..."
+    just node-major
     @echo "Running TypeScript checks (all projects via project references)..."
     # acarshub-types no longer needs a manual pre-build: it is a composite
     # project referenced by the root solution, so `--build` emits its dist/
