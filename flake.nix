@@ -44,12 +44,15 @@
 
           check_javascript = true;
           check_docker = true;
-          check_python = false;
 
           javascript = {
             enableBiome = true;
             enableTsc = true;
             tsConfig = "./tsconfig.json";
+            # The project's own tsc (npm owns TypeScript; CI runs `npm i`
+            # first). A workspace-local one: the root node_modules/.bin/tsc
+            # is a hoisted typescript@5.x from madge (see `just ci`).
+            tscCommand = "acarshub-backend/node_modules/.bin/tsc";
           };
 
           extraExcludes = [
@@ -108,7 +111,6 @@
               pkgs.sqlite
               pkgs.cmake
               pkgs.pkg-config
-              pkgs.biome
 
               # ── Docker tooling ──────────────────────────────────────────────
               # The Docker *daemon* is managed separately (system service or
@@ -130,12 +132,7 @@
               pkgs.qemu
             ];
 
-            buildInputs =
-              enabledPackages
-              ++ (with pkgs; [
-                nodejs_26
-                typescript
-              ]);
+            buildInputs = enabledPackages;
 
             shellHook = ''
               ${shellHook}
