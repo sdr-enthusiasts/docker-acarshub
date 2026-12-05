@@ -15,7 +15,7 @@
 #    - Creates a pull request with the changes
 # 4. If already up to date, exits without changes
 #
-# Schedule: Runs daily at 4 AM UTC
+# Schedule: dispatched daily at 04:00 UTC by github-ci-exporter's scheduler (see `on:`)
 # Manual trigger: Available via workflow_dispatch
 #
 # Required secrets:
@@ -31,9 +31,9 @@
 name: Update FIR Boundaries
 
 on:
-  schedule:
-    # Run daily at 4 AM UTC to check for new releases
-    - cron: "0 4 * * *"
+  # Dispatched daily at 04:00 UTC by github-ci-exporter's scheduler
+  # (acarshub-update-fir-boundaries in fredsystems/nixos
+  # modules/monitoring/master/github-ci-exporter.nix).
   workflow_dispatch:
 
 permissions:

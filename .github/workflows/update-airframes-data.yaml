@@ -14,7 +14,7 @@
 #    - Creates a pull request with the changes
 # 4. If no changes, exits without action
 #
-# Schedule: Runs weekly on Mondays at 3 AM UTC
+# Schedule: dispatched weekly on Mondays at 03:00 UTC by github-ci-exporter's scheduler (see `on:`)
 # Manual trigger: Available via workflow_dispatch
 #
 # Required secrets:
@@ -30,9 +30,9 @@
 name: Update Airframes.io Data
 
 on:
-  schedule:
-    # Run weekly on Mondays at 3 AM UTC
-    - cron: "0 3 * * 1"
+  # Dispatched weekly on Mondays at 03:00 UTC by github-ci-exporter's scheduler
+  # (acarshub-update-airframes-data in fredsystems/nixos
+  # modules/monitoring/master/github-ci-exporter.nix).
   workflow_dispatch:
 
 permissions:
