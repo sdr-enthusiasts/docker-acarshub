@@ -182,3 +182,7 @@ acarshub-backend/coverage/
 # Local dev HeyWhatsThat cache files (written when HEYWHATSTHAT_SAVE points to the repo root)
 geo.json
 geo.json.meta.json
+
+# Lighthouse CI output (just lighthouse)
+.lighthouseci/
+lighthouse-reports/

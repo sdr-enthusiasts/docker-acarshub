@@ -14,8 +14,7 @@
     "test:ui": "vitest --ui",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "lighthouse": "npm run build && lhci autorun",
-    "lighthouse:collect": "npm run build && lhci collect",
+    "lighthouse:collect": "lhci collect",
     "lighthouse:assert": "lhci assert",
     "analyze": "npm run build && open dist/stats.html"
   },
@@ -38,7 +37,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@lhci/cli": "0.16.1",
+    "@lhci/cli": "0.18.0",
     "@playwright/test": "1.66.1",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
