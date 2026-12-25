@@ -1,0 +1,91 @@
+# ============================================================
+# Lighthouse CI Image — performance and accessibility audits
+#
+# Self-contained: builds the React app inside the container and
+# runs Lighthouse CI against a `vite preview` server that lhci
+# starts itself (see startServerCommand in lighthouserc.json).
+#
+# WHY a container rather than the Nix dev shell:
+# Lighthouse needs a real Chrome. Adding pkgs.chromium to
+# devShells.default would put a 1.7 GiB closure in the critical
+# path of every `nix develop` and every lint.yaml CI run, and the
+# Playwright base image below already ships Chromium plus the
+# system libraries it needs. This mirrors Dockerfile.e2e.
+#
+# WHY no VITE_E2E here, unlike Dockerfile.e2e:
+# that flag exposes store and socket test hooks, which adds code
+# to the bundle. Lighthouse must measure the bundle users
+# actually get, so this image builds the app unflagged.
+#
+# Usage:
+#   docker build -f Dockerfile.lighthouse -t ah:lighthouse .
+#   docker run --rm ah:lighthouse
+#
+# Or via justfile:
+#   just lighthouse
+# ============================================================
+FROM mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+
+WORKDIR /work
+
+# ── Dependency layer ─────────────────────────────────────────
+# Copy manifests and lockfile before source so Docker can cache
+# the npm ci layer independently of source changes.
+COPY package.json package-lock.json tsconfig.json tsconfig.base.json ./
+COPY acarshub-react/package.json  ./acarshub-react/package.json
+COPY acarshub-backend/package.json ./acarshub-backend/package.json
+COPY acarshub-types/package.json  ./acarshub-types/package.json
+
+# --loglevel=error suppresses deprecation warnings from transitive
+# deps in @lhci/cli and drizzle-kit (same rationale as main Dockerfile).
+RUN npm ci --loglevel=error
+
+# ── Source layer ─────────────────────────────────────────────
+# Copied after npm ci so the dependency layer survives source edits.
+COPY acarshub-types/  ./acarshub-types/
+COPY acarshub-react/  ./acarshub-react/
+COPY acarshub-backend/ ./acarshub-backend/
+
+# ── Build ────────────────────────────────────────────────────
+# Shared types first — required by vite project references.
+RUN npm run build --workspace=@acarshub/types
+
+# WORKDIR rather than `cd` satisfies DL3003. lhci also has to run from
+# here, so it is set once and serves both purposes.
+WORKDIR /work/acarshub-react
+
+# `npx vite build` rather than `npm run build` skips generate-sprites:
+# the sprite sheets are already committed under src/assets/sprites/ and
+# regenerating them needs sharp's native binary (see the main Dockerfile
+# for the full history of why that is avoided here).
+RUN npx vite build
+
+# ── Chrome discovery ─────────────────────────────────────────
+# chrome-launcher, which Lighthouse uses, finds Chrome via CHROME_PATH.
+# The Playwright image ships Chromium under a version-numbered directory
+# (/ms-playwright/chromium-1260/...) that changes with every Playwright
+# bump, so it is globbed at runtime rather than pinned here — otherwise
+# bumping the base image tag would silently break Chrome discovery.
+#
+# The flags Chrome needs in a container (--no-sandbox, because this runs
+# as root, and --disable-dev-shm-usage, because Docker's default 64 MB
+# /dev/shm is too small for Chrome's renderers) live in
+# lighthouserc.json under collect.settings.chromeFlags.
+
+# The steps are spelled out rather than using `lhci autorun` so the order
+# is explicit: upload runs BEFORE assert, because the "upload" step with a
+# filesystem target is what renders the HTML reports, and a failing
+# assertion is exactly when those reports are most worth having. autorun
+# would run assert first and skip report generation on failure.
+#
+# Despite the name, nothing leaves the machine: the upload target is
+# filesystem (see lighthouserc.json), writing into .lighthouseci/reports.
+CMD ["sh", "-c", "\
+  CHROME_PATH=$(ls -d /ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null | head -1); \
+  if [ -z \"$CHROME_PATH\" ]; then \
+    echo 'ERROR: no Chromium found under /ms-playwright — the base image layout changed.' >&2; \
+    exit 1; \
+  fi; \
+  export CHROME_PATH; \
+  echo \"Using Chrome: $CHROME_PATH\"; \
+  npx lhci collect && npx lhci upload && npx lhci assert"]

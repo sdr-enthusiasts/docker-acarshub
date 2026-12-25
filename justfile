@@ -73,14 +73,35 @@ test-backend-coverage:
     cd acarshub-backend && npm run test:coverage
 
 # Performance Testing commands
+# Run Lighthouse CI (performance + accessibility audits) in Docker.
+#
+# Lighthouse needs a real Chrome, which the Nix dev shell deliberately does
+# not provide: pkgs.chromium is a 1.7 GiB closure and would land in the
+# critical path of every `nix develop` and every lint.yaml run. The
+# Playwright base image already ships Chromium, so this mirrors the
+# `test-e2e-docker` pattern. See Dockerfile.lighthouse.
+#
+# HTML and JSON reports are written to ./lighthouse-reports on the host.
+# The container runs as root, so those files are root-owned.
 lighthouse:
-    cd acarshub-react && npm run lighthouse
+    @echo "Building Lighthouse image (Dockerfile.lighthouse)..."
+    docker build -f Dockerfile.lighthouse -t ah:lighthouse .
+    @echo "Running Lighthouse CI (6 pages x 3 runs)..."
+    mkdir -p lighthouse-reports
+    docker run --rm \
+        -v "{{ justfile_directory() }}/lighthouse-reports:/work/acarshub-react/.lighthouseci/reports" \
+        ah:lighthouse
+    @echo "✅ Lighthouse assertions passed — reports in ./lighthouse-reports/"
 
+# Collect only, skipping assertions — useful for seeing raw scores when
+# re-baselining the thresholds in acarshub-react/lighthouserc.json.
 lighthouse-collect:
-    cd acarshub-react && npm run lighthouse:collect
-
-lighthouse-assert:
-    cd acarshub-react && npm run lighthouse:assert
+    docker build -f Dockerfile.lighthouse -t ah:lighthouse .
+    mkdir -p lighthouse-reports
+    docker run --rm \
+        -v "{{ justfile_directory() }}/lighthouse-reports:/work/acarshub-react/.lighthouseci/reports" \
+        ah:lighthouse sh -c 'CHROME_PATH=$(ls -d /ms-playwright/chromium-*/chrome-linux*/chrome | head -1) \
+            npx lhci collect'
 
 analyze:
     cd acarshub-react && npm run analyze
