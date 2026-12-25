@@ -398,18 +398,77 @@ test("Live Messages page is accessible", async ({ page }) => {
 
 ### Lighthouse CI
 
-**Configuration** (`lighthouserc.json`):
-
-- Performance Score ≥85% (warn)
-- Accessibility Score ≥95% (error)
-- Best Practices ≥90% (warn)
-- SEO ≥90% (warn)
-
 **Running Lighthouse**:
 
 ```bash
-npm run lighthouse
+just lighthouse
 ```
+
+This builds `Dockerfile.lighthouse` and runs the audit inside it. HTML and
+JSON reports land in `./lighthouse-reports/` (gitignored, and root-owned
+because the container runs as root). `just lighthouse-collect` skips the
+assertion step, which is what you want when re-baselining thresholds.
+
+Lighthouse is **not** part of `just ci` and no workflow runs it. It is an
+on-demand tool.
+
+#### Why Docker rather than the dev shell
+
+Lighthouse needs a real Chrome. `pkgs.chromium` is a 1.7 GiB closure, and
+`lint.yaml` runs CI through `nix develop`, so adding it to
+`devShells.default` would put that closure in the critical path of every
+dev shell entry and every lint run. The Playwright base image already
+ships Chromium plus the system libraries it needs, so this mirrors the
+existing `just test-e2e-docker` pattern.
+
+Unlike `Dockerfile.e2e`, this image builds **without** `VITE_E2E=true`.
+That flag adds store and socket test hooks to the bundle, and Lighthouse
+has to measure the bundle users actually receive.
+
+#### Assertion configuration
+
+`acarshub-react/lighthouserc.json` uses the `lighthouse:recommended`
+preset, so individual audits are enforced at `error` unless overridden.
+Category gates: performance ≥85% (warn), accessibility ≥95% (error),
+best-practices ≥90% (warn).
+
+JSON cannot carry comments, so the non-obvious overrides are explained
+here. Four are deliberate, and each should be revisited if its premise
+changes:
+
+| Override | Setting | Why |
+| --- | --- | --- |
+| `errors-in-console` | `off` | The image serves the frontend with no backend, so Socket.IO connection failures and 502s are logged on every page. This measures the harness, not the app. |
+| `valid-source-maps` | `off` | A map-page dependency emits a `sourceMappingURL` whose map is not shipped in production builds. Not actionable here. |
+| `is-crawlable` | `off` | `public/robots.txt` sends `Disallow: /` because this is a self-hosted LAN application that must not be indexed. Lighthouse treats that intentional choice as a defect. |
+| `categories:seo` | `off` | With `is-crawlable` deliberately failing, the composite SEO score is permanently capped at 0.66. The individual SEO audits (`meta-description`, `document-title`, `http-status-code`, ...) are still enforced by the recommended preset, so per-audit signal is retained — only the depressed composite is dropped. |
+
+Two further overrides are set to `warn` rather than `off` because they
+flag **real defects** that are not yet fixed. They must not be quietly
+promoted to `off`:
+
+| Override | Current | Finding |
+| --- | --- | --- |
+| `heading-order` | 0 on `/about` | A `Card` renders `<h3 class="card__title">` with no intervening `<h2>`. A genuine WCAG 2.1 AA violation. |
+| `unsized-images` | 0.5 on `/about` | The logo (`.logo-image`) and an inline figure lack explicit `width`/`height`, which risks layout shift. |
+
+#### Measured baseline
+
+Captured on Lighthouse 13.9 (`@lhci/cli` 0.18.0), desktop preset, median
+of 3 runs per page:
+
+| Page | Performance | Accessibility | Best practices |
+| --- | --- | --- | --- |
+| `/live-messages` | 1.00 | 1.00 | 0.96 |
+| `/search` | 1.00 | 1.00 | 0.96 |
+| `/alerts` | 1.00 | 1.00 | 0.96 |
+| `/status` | 1.00 | 1.00 | 0.96 |
+| `/adsb` | 1.00 | 1.00 | 0.96 |
+| `/about` | 1.00 | 0.98 | 0.96 |
+
+`/about` sits at 0.98 accessibility because of the `heading-order`
+finding above. Note `/` is not audited: it is a client-side redirect to
+`/live-messages`, so auditing it would measure the same page twice.
 
 ### Bundle Size Analysis
 
