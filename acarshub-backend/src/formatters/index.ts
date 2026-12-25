@@ -25,6 +25,7 @@
  * - HFDL (dumphfdl)
  * - IMSL (JAERO + SatDump)
  * - IRDM (iridium-toolkit)
+ * - xng (its own envelopes, and its JAERO / iridium-toolkit style output)
  */
 
 import { createLogger } from "../utils/logger.js";
@@ -138,6 +139,12 @@ export function formatAcarsMessage(
     return formatIrdmMessage(message);
   }
 
+  // xng output in the JAERO or iridium-toolkit layout
+  const xngNative = formatXngDecoderLayout(message);
+  if (xngNative !== null) {
+    return xngNative;
+  }
+
   // Raw ACARS message - normalize ICAO to hex string
   if (
     "icao" in message &&
@@ -182,6 +189,71 @@ export function formatAcarsMessage(
   }
 
   return message as FormattedMessage;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Format ACARS that xng sends in another decoder's layout
+ *
+ * xng can write Inmarsat ACARS the way JAERO does and Iridium ACARS the way
+ * iridium-toolkit does, but with its own name in `app.name`. The matching
+ * parser does the work; fields that only xng sends are added here so that the
+ * parsers stay unchanged for the original decoders.
+ *
+ * @param message - Raw decoder JSON
+ * @returns Formatted message, or null if this is not such a message
+ */
+function formatXngDecoderLayout(
+  message: Record<string, unknown>,
+): FormattedMessage | null {
+  if (!isRecord(message.app) || message.app.name !== "xng") {
+    return null;
+  }
+
+  // Inmarsat, JAERO layout
+  if (isRecord(message.isu) && isRecord(message.isu.acars)) {
+    const formatted = formatJaeroImslMessage(message);
+    const { flight } = message.isu.acars;
+    if (typeof flight === "string") {
+      formatted.flight = flight;
+    }
+    // The JAERO parser takes the aircraft from `dst`, but in messages sent by
+    // the aircraft it is in `src`
+    const { src } = message.isu;
+    if (
+      isRecord(src) &&
+      src.type === "Aircraft Earth Station" &&
+      typeof src.addr === "string"
+    ) {
+      formatted.icao = src.addr.toUpperCase();
+    }
+    return formatted;
+  }
+
+  // Iridium, iridium-toolkit layout
+  if (
+    isRecord(message.acars) &&
+    isRecord(message.source) &&
+    message.source.transport === "iridium"
+  ) {
+    const formatted = formatIrdmMessage(message);
+    const { flight_no, sequence_no, continues } = message.acars;
+    if (typeof flight_no === "string") {
+      formatted.flight = flight_no;
+    }
+    if (typeof sequence_no === "string") {
+      formatted.msgno = sequence_no;
+    }
+    if (typeof continues === "boolean") {
+      formatted.end = !continues;
+    }
+    return formatted;
+  }
+
+  return null;
 }
 
 /**

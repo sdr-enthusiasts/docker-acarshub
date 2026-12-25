@@ -172,6 +172,131 @@ describe("Message Formatters", () => {
       expect(result?.station_id).toBe("TEST");
     });
 
+    // xng emits the JAERO and iridium-toolkit layouts under its own app name.
+    // Unrouted, these reach the DB undated and go at the next prune.
+    it("routes and formats the JAERO layout sent by xng", () => {
+      const result = formatAcarsMessage({
+        app: { name: "xng", ver: "0.45.0" },
+        isu: {
+          acars: {
+            ack: "!",
+            blk_id: "M",
+            flight: "AF0123",
+            label: "A6",
+            mode: "2",
+            msg_text: "/NYCODYA.ADS.F-GSQL07",
+            reg: "F-GSQL",
+          },
+          dst: { addr: "394A0B", type: "Aircraft Earth Station" },
+          qno: "07",
+          refno: "06",
+          src: { addr: "D0", type: "Ground Earth Station" },
+        },
+        station: "TEST-IMSL",
+        t: { sec: 1705324800, usec: 233849 },
+      });
+
+      expect(result).toMatchObject({
+        timestamp: 1705324800,
+        station_id: "TEST-IMSL",
+        text: "/NYCODYA.ADS.F-GSQL07",
+        tail: "F-GSQL",
+        flight: "AF0123",
+        label: "A6",
+        block_id: "M",
+        ack: "!",
+        icao: "394A0B",
+        toaddr: 0x394a0b,
+        fromaddr: 0xd0,
+      });
+      expect(result).not.toHaveProperty("isu");
+    });
+
+    it("takes the aircraft address from src when the aircraft sent it", () => {
+      const result = formatAcarsMessage({
+        app: { name: "xng", ver: "0.45.0" },
+        isu: {
+          acars: { label: "B6", msg_text: "TEXT", reg: "F-GSQL" },
+          dst: { addr: "90", type: "Ground Earth Station" },
+          src: { addr: "394a0b", type: "Aircraft Earth Station" },
+        },
+        station: "TEST-IMSL",
+        t: { sec: 1705324800, usec: 0 },
+      });
+
+      expect(result).toMatchObject({
+        icao: "394A0B",
+        toaddr: 0x90,
+        fromaddr: 0x394a0b,
+      });
+    });
+
+    it("routes and formats the iridium-toolkit layout sent by xng", () => {
+      const result = formatAcarsMessage({
+        acars: {
+          ack: "3",
+          block_id: "7",
+          continues: false,
+          errors: 0,
+          flight_no: "AA0100",
+          label: "H1",
+          link_direction: "downlink",
+          mode: "2",
+          sequence_no: "D23A",
+          tail: "N767AX",
+          text: "POSN12345",
+          timestamp: "2024-01-15T13:20:00.362Z",
+        },
+        app: { name: "xng", ver: "0.45.0" },
+        freq: 1620378575,
+        level: -50.6,
+        source: {
+          protocol: "acars",
+          station_id: "TEST-IRDM",
+          transport: "iridium",
+        },
+      });
+
+      expect(result).toMatchObject({
+        timestamp: 1705324800.362,
+        station_id: "TEST-IRDM",
+        text: "POSN12345",
+        tail: "N767AX",
+        flight: "AA0100",
+        msgno: "D23A",
+        label: "H1",
+        block_id: "7",
+        end: true,
+        error: 0,
+        level: "-50.6",
+      });
+      expect(result).not.toHaveProperty("acars");
+    });
+
+    it("does not apply the xng handler to other senders", () => {
+      const message = {
+        app: { name: "other-decoder" },
+        isu: { acars: { msg_text: "TEXT", flight: "AF0123" } },
+        t: { sec: 1705324800 },
+      };
+      expect(formatAcarsMessage(message)).toEqual(message);
+
+      const jaero = { ...message, app: { name: "JAERO" } };
+      expect(formatAcarsMessage(jaero)).toEqual(formatJaeroImslMessage(jaero));
+      expect(formatAcarsMessage(jaero)).not.toHaveProperty("flight");
+    });
+
+    it("leaves raw ACARS from xng on the raw path", () => {
+      const message = {
+        app: { name: "xng", ver: "0.45.0" },
+        timestamp: 1705324800.5,
+        station_id: "TEST-ACARS",
+        freq: 131.725,
+        text: "RAW",
+      };
+      expect(formatAcarsMessage(message)).toEqual(message);
+    });
+
     it("normalizes raw ACARS numeric ICAO to hex", () => {
       const message = {
         icao: 11259375,
