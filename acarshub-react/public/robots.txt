@@ -1,0 +1,9 @@
+# ACARS Hub is a self-hosted, LAN-facing application, not a public website.
+# Nothing here is meant to be crawled or indexed.
+#
+# This file also has to exist for its own sake: without it the SPA fallback
+# answers /robots.txt with index.html, and Lighthouse's robots-txt audit then
+# tries to parse HTML as robots directives and reports every line as
+# "Syntax not understood".
+User-agent: *
+Disallow: /

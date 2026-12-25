@@ -8,6 +8,15 @@
       href="/src/assets/images/acarshub-favicon.svg"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      Lighthouse's meta-description audit fails without this, which drags the
+      SEO category to 0.83 on every page. Kept generic because this is a
+      single-page app: the one static description has to cover every route.
+    -->
+    <meta
+      name="description"
+      content="ACARS Hub receives, decodes, and displays ACARS, VDLM2, HFDL, IMSL, and IRDM aircraft messages from software-defined radios, with live message feeds, search, alerts, and an aircraft map."
+    />
     <title>ACARS Hub</title>
   </head>
   <body>
