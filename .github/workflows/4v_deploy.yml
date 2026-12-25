@@ -62,7 +62,7 @@ jobs:
       github.event.inputs.build_latest_as_test == 'false' ||
       github.event.inputs.build_latest_as_test == ''
     needs: get_build_number
-    uses: sdr-enthusiasts/common-github-workflows/.github/workflows/sdre.yml@2c6ff7fabb49cc277aa6dbe4cca0fe3be63a21b0 # main
+    uses: sdr-enthusiasts/common-github-workflows/.github/workflows/sdre.yml@3cee3c435bd4cc8a4dcd218da8cc8403959f0f81 # main
     with:
       push_enabled: true
       push_destinations: ghcr.io
