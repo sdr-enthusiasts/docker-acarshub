@@ -40,8 +40,73 @@ on:
     types: [opened, synchronize, reopened]
 
 jobs:
-  fullstack-e2e:
-    name: Full-Stack E2E
+  # Does this pull request change anything this suite can see? See e2e.yml for
+  # why this is an action rather than a `paths:` filter: a filtered-out workflow
+  # reports no check, which would leave the required "Full-Stack E2E" check
+  # pending forever.
+  changes:
+    name: Detect relevant changes
+    runs-on: ubuntu-latest
+    outputs:
+      needed: ${{ steps.check.outputs.build_needed }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The check diffs HEAD^1..HEAD of GitHub's test merge commit, so it
+          # needs both parents rather than a shallow clone.
+          fetch-depth: 0
+
+      - name: Check whether anything the suite depends on changed
+        id: check
+        uses: sdr-enthusiasts/common-github-workflows/.github/actions/check-build-needed@4716b5d7beecb7ecbef17f2c238dae9b51ca32ac # main
+        with:
+          build_file: Dockerfile
+          push_enabled: "false"
+          # Identical to e2e.yml's list, deliberately. Keeping one list for both
+          # suites removes the hazard of copying a pattern from the frontend
+          # suite that this one cannot ignore -- test-fixtures/ being the
+          # example, since docker-compose.test.yml bind-mounts it as the seed
+          # database even though .dockerignore keeps it out of the image.
+          ignore_paths: |
+            # Nix dev shell, direnv and local tooling. CI takes `just` from
+            # setup-just and Node from setup-node, never from the flake.
+            flake.lock
+            flake.nix
+            .envrc
+            .dictionary.txt
+            renovate.json
+            # Git and forge metadata. This workflow is never ignored, so a
+            # change to it still runs the suite.
+            .gitattributes
+            .gitignore
+            .github/FUNDING.yml
+            .github/workflows/lint.yaml
+            .github/workflows/test-build.yml
+            .github/workflows/codeql-analysis.yml
+            .github/workflows/deploy.yml
+            .github/workflows/4v_deploy.yml
+            .github/workflows/4v_deploy_bleeding_edge.yml
+            .github/workflows/update-flakes.yaml
+            .github/workflows/update-airframes-data.yaml
+            .github/workflows/update-fir-boundaries.yaml
+            .github/workflows/update-sprites.yaml
+            .github/workflows/update-tracon-boundaries.yaml
+            # Documentation, agent guidance and brand assets. No COPY reads
+            # any of these; ATTRIBUTIONS.md is named only by a source comment.
+            **/*.md
+            **/*.MD
+            LICENSE
+            agent-docs/**
+            .opencode/**
+            Logo-Sources/**
+
+  fullstack-e2e-run:
+    name: Run full-stack E2E suite
+    needs: changes
+    # Only an explicit 'false' skips, so any doubt still runs the suite.
+    if: ${{ needs.changes.outputs.needed != 'false' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -106,3 +171,35 @@ jobs:
           name: integration-playwright-report
           path: acarshub-react/playwright-report/
           retention-days: 14
+
+  # Keep this job name verbatim: the branch ruleset requires the status check
+  # "Full-Stack E2E". It reports a real success when the suite is skipped,
+  # rather than relying on a skipped job counting as a pass.
+  fullstack-e2e:
+    name: Full-Stack E2E
+    needs: [changes, fullstack-e2e-run]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check suite result
+        env:
+          DETECTION: ${{ needs.changes.result }}
+          SUITE: ${{ needs.fullstack-e2e-run.result }}
+          NEEDED: ${{ needs.changes.outputs.needed }}
+        run: |
+          if [ "$DETECTION" != "success" ]; then
+            echo "::error::Change detection ended with: $DETECTION"
+            exit 1
+          fi
+
+          if [ "$NEEDED" = "false" ]; then
+            echo "::notice title=Full-stack E2E skipped::No file this pull request changes can affect the full-stack suite."
+            exit 0
+          fi
+
+          if [ "$SUITE" != "success" ]; then
+            echo "::error::Full-stack E2E suite ended with: $SUITE"
+            exit 1
+          fi
+          echo "Full-stack E2E suite passed"
