@@ -8,8 +8,77 @@ on:
   workflow_dispatch:
 
 jobs:
-  e2e:
-    name: E2E (Playwright, all browsers)
+  # Does this pull request change anything the E2E suite can see?
+  #
+  # This reuses the action sdre.yml uses for build_ignore_paths rather than a
+  # `paths:` trigger filter. A workflow filtered out by `paths:` reports no
+  # check at all, which would leave the required "E2E (Playwright, all
+  # browsers)" check pending forever. The action's rules also match the rest of
+  # the fleet: only a pull_request event can ever skip, and Dockerfile.e2e, any
+  # .dockerignore and this workflow are never ignored, whatever the list says.
+  changes:
+    name: Detect relevant changes
+    runs-on: ubuntu-latest
+    outputs:
+      needed: ${{ steps.check.outputs.build_needed }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The check diffs HEAD^1..HEAD of GitHub's test merge commit, so it
+          # needs both parents rather than a shallow clone.
+          fetch-depth: 0
+
+      - name: Check whether anything the suite depends on changed
+        id: check
+        uses: sdr-enthusiasts/common-github-workflows/.github/actions/check-build-needed@4716b5d7beecb7ecbef17f2c238dae9b51ca32ac # main
+        with:
+          build_file: Dockerfile.e2e
+          push_enabled: "false"
+          # Every pattern here is also excluded by .dockerignore, so nothing
+          # listed can reach the image Playwright runs against. Anything absent
+          # from this list runs the suite, which is the safe direction: the
+          # justfile, version files, scripts/, grafana/, biome.json, .npmrc and
+          # test-fixtures/ are all deliberately not ignored.
+          ignore_paths: |
+            # Nix dev shell, direnv and local tooling. CI takes `just` from
+            # setup-just and Node from setup-node, never from the flake.
+            flake.lock
+            flake.nix
+            .envrc
+            .dictionary.txt
+            renovate.json
+            # Git and forge metadata. This workflow is never ignored, so a
+            # change to it still runs the suite.
+            .gitattributes
+            .gitignore
+            .github/FUNDING.yml
+            .github/workflows/lint.yaml
+            .github/workflows/test-build.yml
+            .github/workflows/codeql-analysis.yml
+            .github/workflows/deploy.yml
+            .github/workflows/4v_deploy.yml
+            .github/workflows/4v_deploy_bleeding_edge.yml
+            .github/workflows/update-flakes.yaml
+            .github/workflows/update-airframes-data.yaml
+            .github/workflows/update-fir-boundaries.yaml
+            .github/workflows/update-sprites.yaml
+            .github/workflows/update-tracon-boundaries.yaml
+            # Documentation, agent guidance and brand assets. No COPY reads
+            # any of these; ATTRIBUTIONS.md is named only by a source comment.
+            **/*.md
+            **/*.MD
+            LICENSE
+            agent-docs/**
+            .opencode/**
+            Logo-Sources/**
+
+  e2e-run:
+    name: Run E2E suite
+    needs: changes
+    # Only an explicit 'false' skips, so any doubt still runs the suite.
+    if: ${{ needs.changes.outputs.needed != 'false' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -29,3 +98,35 @@ jobs:
           name: playwright-report
           path: acarshub-react/playwright-report/
           retention-days: 7
+
+  # Keep this job name verbatim: the branch ruleset requires the status check
+  # "E2E (Playwright, all browsers)". It reports a real success when the suite
+  # is skipped, rather than relying on a skipped job counting as a pass.
+  e2e:
+    name: E2E (Playwright, all browsers)
+    needs: [changes, e2e-run]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check suite result
+        env:
+          DETECTION: ${{ needs.changes.result }}
+          SUITE: ${{ needs.e2e-run.result }}
+          NEEDED: ${{ needs.changes.outputs.needed }}
+        run: |
+          if [ "$DETECTION" != "success" ]; then
+            echo "::error::Change detection ended with: $DETECTION"
+            exit 1
+          fi
+
+          if [ "$NEEDED" = "false" ]; then
+            echo "::notice title=E2E suite skipped::No file this pull request changes can affect the E2E suite."
+            exit 0
+          fi
+
+          if [ "$SUITE" != "success" ]; then
+            echo "::error::E2E suite ended with: $SUITE"
+            exit 1
+          fi
+          echo "E2E suite passed"
