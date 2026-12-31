@@ -52,3 +52,20 @@ rootfs/webapp/pyvenv.cfg
 rootfs/webapp/static
 rootfs/webapp/templates
 test-results
+
+# Nix dev shell, direnv and local tooling
+.direnv
+flake.nix
+flake.lock
+.envrc
+.dictionary.txt
+renovate.json
+
+# Documentation and licensing
+*.md
+*.MD
+
+# Test fixtures, agent documentation and editor config: no COPY reads them.
+test-fixtures
+agent-docs
+.opencode
