@@ -69,3 +69,8 @@ renovate.json
 test-fixtures
 agent-docs
 .opencode
+
+# Package documentation. Nothing in the build reads it; ATTRIBUTIONS.md is
+# referenced only by a source comment.
+**/*.md
+**/*.MD
